@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Sentinel.Application.DTOs.Auth;
@@ -15,6 +17,7 @@ public class AuthService : IAuthService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly ITokenService _tokenService;
+    private readonly IEmailService _emailService;
     private readonly DbContext _dbContext;
     private readonly ILogger<AuthService> _logger;
 
@@ -25,17 +28,19 @@ public class AuthService : IAuthService
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         ITokenService tokenService,
+        IEmailService emailService,
         DbContext dbContext,
         ILogger<AuthService> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _tokenService = tokenService;
+        _emailService = emailService;
         _dbContext = dbContext;
         _logger = logger;
     }
 
-    public async Task<Result<string>> RegisterAsync(RegisterRequest request, string? originIp = null)
+    public async Task<Result<string>> RegisterAsync(RegisterRequest request, string? originIp = null, string? clientBaseUrl = null)
     {
         var existingUser = await _userManager.FindByEmailAsync(request.Email);
         if (existingUser != null)
@@ -48,7 +53,7 @@ public class AuthService : IAuthService
             UserName = request.Email,
             Email = request.Email,
             FullName = request.FullName,
-            EmailConfirmed = false, // Email confirmation handled in phase 2.5
+            EmailConfirmed = false,
             SecurityStamp = Guid.NewGuid().ToString()
         };
 
@@ -61,6 +66,21 @@ public class AuthService : IAuthService
 
         // Assign default User role
         await _userManager.AddToRoleAsync(user, AppRole.User.ToString());
+
+        // Generate email confirmation token and send verification email
+        try
+        {
+            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+            var baseUrl = !string.IsNullOrWhiteSpace(clientBaseUrl) ? clientBaseUrl.TrimEnd('/') : "http://localhost:5000";
+            var confirmationLink = $"{baseUrl}/api/auth/confirm-email?userId={user.Id}&token={encodedToken}";
+
+            await _emailService.SendEmailConfirmationAsync(user.Email, confirmationLink);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send confirmation email to {Email}", user.Email);
+        }
 
         _logger.LogInformation("User registered successfully: {Email} from IP {Ip}", request.Email, originIp ?? "unknown");
         return Result<string>.Success(user.Id.ToString());
@@ -147,7 +167,6 @@ public class AuthService : IAuthService
 
         try
         {
-            // Re-fetch token within lock to guard against parallel races
             var token = await _dbContext.Set<RefreshToken>()
                 .Include(t => t.User)
                 .FirstOrDefaultAsync(t => t.Id == existingToken.Id);
@@ -157,14 +176,12 @@ public class AuthService : IAuthService
                 return Result<AuthResponse>.Failure("Invalid refresh token.");
             }
 
-            // TOKEN REUSE DETECTION
             if (token.IsRevoked)
             {
                 _logger.LogWarning(
                     "SECURITY ALERT: Refresh token reuse detected for User {UserId} ({Email}) from IP {Ip}! Revoking all active sessions.",
                     token.UserId, token.User.Email, originIp ?? "unknown");
 
-                // Revoke all active refresh tokens for this user
                 var activeTokens = await _dbContext.Set<RefreshToken>()
                     .Where(t => t.UserId == token.UserId && t.RevokedAt == null)
                     .ToListAsync();
@@ -175,7 +192,6 @@ public class AuthService : IAuthService
                     active.ReplacedByTokenHash = "REVOKED_TOKEN_REUSE_DETECTED";
                 }
 
-                // Invalidate security stamp
                 await _userManager.UpdateSecurityStampAsync(token.User);
                 await _dbContext.SaveChangesAsync();
 
@@ -187,7 +203,6 @@ public class AuthService : IAuthService
                 return Result<AuthResponse>.Failure("Refresh token has expired. Please log in again.");
             }
 
-            // Valid active token: rotate it
             var newRawRefreshToken = _tokenService.GenerateRefreshToken();
             var newTokenHash = _tokenService.HashToken(newRawRefreshToken);
 
@@ -252,7 +267,6 @@ public class AuthService : IAuthService
             return Result.Failure("User not found.");
         }
 
-        // Revoke all active refresh tokens
         var activeTokens = await _dbContext.Set<RefreshToken>()
             .Where(t => t.UserId == userId && t.RevokedAt == null)
             .ToListAsync();
@@ -263,11 +277,100 @@ public class AuthService : IAuthService
             t.ReplacedByTokenHash = "REVOKED_LOGOUT_ALL";
         }
 
-        // Invalidate JWT security stamp
         await _userManager.UpdateSecurityStampAsync(user);
         await _dbContext.SaveChangesAsync();
 
         _logger.LogInformation("All sessions revoked (security stamp reset) for User {UserId}", userId);
+        return Result.Success();
+    }
+
+    public async Task<Result> ConfirmEmailAsync(Guid userId, string token)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user == null)
+        {
+            return Result.Failure("Invalid confirmation link or user not found.");
+        }
+
+        string rawToken;
+        try
+        {
+            var decodedBytes = WebEncoders.Base64UrlDecode(token);
+            rawToken = Encoding.UTF8.GetString(decodedBytes);
+        }
+        catch
+        {
+            rawToken = token;
+        }
+
+        var result = await _userManager.ConfirmEmailAsync(user, rawToken);
+        if (!result.Succeeded)
+        {
+            var errors = string.Join(", ", result.Errors.Select(e => e.Description));
+            return Result.Failure($"Email verification failed: {errors}");
+        }
+
+        _logger.LogInformation("Email confirmed successfully for User {Email}", user.Email);
+        return Result.Success();
+    }
+
+    public async Task<Result> ForgotPasswordAsync(string email, string? clientBaseUrl = null)
+    {
+        var user = await _userManager.FindByEmailAsync(email);
+        if (user == null)
+        {
+            // Return success anyway to avoid user enumeration attacks
+            return Result.Success();
+        }
+
+        try
+        {
+            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+            var baseUrl = !string.IsNullOrWhiteSpace(clientBaseUrl) ? clientBaseUrl.TrimEnd('/') : "http://localhost:5000";
+            var resetLink = $"{baseUrl}/api/auth/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={encodedToken}";
+
+            await _emailService.SendPasswordResetAsync(user.Email!, resetLink);
+            _logger.LogInformation("Password reset link sent to {Email}", user.Email);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send password reset email to {Email}", user.Email);
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<Result> ResetPasswordAsync(ResetPasswordRequest request)
+    {
+        var user = await _userManager.FindByEmailAsync(request.Email);
+        if (user == null)
+        {
+            return Result.Failure("Invalid request.");
+        }
+
+        string rawToken;
+        try
+        {
+            var decodedBytes = WebEncoders.Base64UrlDecode(request.Token);
+            rawToken = Encoding.UTF8.GetString(decodedBytes);
+        }
+        catch
+        {
+            rawToken = request.Token;
+        }
+
+        var result = await _userManager.ResetPasswordAsync(user, rawToken, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            var errors = string.Join(", ", result.Errors.Select(e => e.Description));
+            return Result.Failure($"Password reset failed: {errors}");
+        }
+
+        // Invalidate existing sessions on password change
+        await RevokeAllSessionsAsync(user.Id);
+
+        _logger.LogInformation("Password reset successfully for User {Email}. All sessions revoked.", user.Email);
         return Result.Success();
     }
 }
