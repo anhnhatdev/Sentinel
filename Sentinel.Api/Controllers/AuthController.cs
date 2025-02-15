@@ -124,4 +124,50 @@ public class AuthController : ControllerBase
 
         return Ok(new { message = "All active sessions have been revoked." });
     }
+
+    /// <summary>
+    /// Confirm user email address via link token
+    /// </summary>
+    [HttpGet("confirm-email")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ConfirmEmail([FromQuery] Guid userId, [FromQuery] string token)
+    {
+        var result = await _authService.ConfirmEmailAsync(userId, token);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { message = result.ErrorMessage });
+        }
+
+        return Ok(new { message = "Email confirmed successfully. You can now log in." });
+    }
+
+    /// <summary>
+    /// Request password reset link email
+    /// </summary>
+    [HttpPost("forgot-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        await _authService.ForgotPasswordAsync(request.Email, baseUrl);
+        return Ok(new { message = "If the email is registered, a password reset link has been sent." });
+    }
+
+    /// <summary>
+    /// Reset password using token from email
+    /// </summary>
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        var result = await _authService.ResetPasswordAsync(request);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { message = result.ErrorMessage });
+        }
+
+        return Ok(new { message = "Password reset successfully. Please log in with your new password." });
+    }
 }

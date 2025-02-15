@@ -108,6 +108,13 @@ public static class DependencyInjection
             };
         });
 
+        // SendGrid Email Settings & Service
+        var sendGridSettings = new Sentinel.Infrastructure.Email.SendGridSettings();
+        configuration.GetSection(Sentinel.Infrastructure.Email.SendGridSettings.SectionName).Bind(sendGridSettings);
+        services.Configure<Sentinel.Infrastructure.Email.SendGridSettings>(
+            configuration.GetSection(Sentinel.Infrastructure.Email.SendGridSettings.SectionName));
+        services.AddScoped<IEmailService, Sentinel.Infrastructure.Email.SendGridEmailService>();
+
         // Services
         services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IAuthService, AuthService>();

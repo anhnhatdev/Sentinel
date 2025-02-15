@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
 using Sentinel.Application.DTOs.Auth;
+using Sentinel.Application.Interfaces;
 using Sentinel.Application.Services;
 using Sentinel.Domain.Entities;
 using Sentinel.Infrastructure.Auth;
@@ -51,10 +52,13 @@ public class AuthServiceTests
         _tokenService = new TokenService(Options.Create(jwtSettings));
         _loggerMock = new Mock<ILogger<AuthService>>();
 
+        var emailServiceMock = new Mock<IEmailService>();
+
         _authService = new AuthService(
             _userManagerMock.Object,
             _signInManagerMock.Object,
             _tokenService,
+            emailServiceMock.Object,
             _dbContext,
             _loggerMock.Object);
     }
