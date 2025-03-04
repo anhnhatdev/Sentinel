@@ -10,6 +10,7 @@ using Sentinel.Application.Services;
 using Sentinel.Domain.Entities;
 using Sentinel.Infrastructure.Auth;
 using Sentinel.Infrastructure.Persistence;
+using Sentinel.Infrastructure.Security;
 
 namespace Sentinel.Infrastructure;
 
@@ -116,9 +117,11 @@ public static class DependencyInjection
         services.AddScoped<IEmailService, Sentinel.Infrastructure.Email.SendGridEmailService>();
 
         // Services
+        services.AddSingleton<IEncryptionService, Sentinel.Infrastructure.Security.AesEncryptionService>();
         services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IMfaService, Sentinel.Infrastructure.Auth.MfaService>();
 
         return services;
     }
