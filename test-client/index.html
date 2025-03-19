@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinel — Auth & Security Verification Client</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --border: #334155;
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --code-bg: #090d16;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            padding: 24px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        header {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .badge-active {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--success);
+            border: 1px solid var(--success);
+        }
+
+        .badge-idle {
+            background: rgba(148, 163, 184, 0.2);
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+        }
+
+        .card h2 {
+            font-size: 1.2rem;
+            margin-bottom: 16px;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px 14px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text-main);
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input:focus {
+            border-color: var(--primary);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 18px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: 500;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            width: 100%;
+            margin-top: 6px;
+        }
+
+        .btn:hover {
+            background: var(--primary-hover);
+        }
+
+        .btn-secondary {
+            background: #475569;
+        }
+        .btn-secondary:hover {
+            background: #334155;
+        }
+
+        .btn-danger {
+            background: var(--danger);
+        }
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .btn-google {
+            background: #ffffff;
+            color: #1e293b;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+        .btn-google:hover {
+            background: #f1f5f9;
+        }
+
+        .actions-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .console-card {
+            grid-column: 1 / -1;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px;
+            font-family: "Cascadia Code", "Fira Code", monospace;
+            font-size: 0.85rem;
+            color: #38bdf8;
+            overflow-x: auto;
+            max-height: 250px;
+        }
+
+        .qr-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 16px 0;
+        }
+
+        .qr-container img {
+            width: 180px;
+            height: 180px;
+            border-radius: 8px;
+            background: white;
+            padding: 8px;
+        }
+
+        .recovery-codes-box {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: var(--code-bg);
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-family: monospace;
+            font-size: 0.85rem;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <div>
+                <h1>Sentinel Security Client</h1>
+                <p style="color: var(--text-muted); font-size: 0.9rem;">Authentication, TOTP MFA, and Token Rotation Testbed</p>
+            </div>
+            <div id="session-badge" class="badge badge-idle">Anonymous</div>
+        </header>
+
+        <!-- Auth Section -->
+        <div class="card">
+            <h2>Account Access</h2>
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="auth-email" value="admin@sentinel.local" placeholder="user@example.com">
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="auth-password" value="P@ssword123!" placeholder="Enter password">
+            </div>
+            <div class="form-group">
+                <label>Full Name (for registration)</label>
+                <input type="text" id="auth-fullname" value="Admin User" placeholder="John Doe">
+            </div>
+
+            <button class="btn" onclick="handleRegister()">Register Account</button>
+            <button class="btn btn-secondary" onclick="handleLogin()">Login (Email & Password)</button>
+            <button class="btn btn-google" onclick="handleGoogleLogin()">Sign in with Google</button>
+        </div>
+
+        <!-- Session & Token Management -->
+        <div class="card">
+            <h2>Active Session</h2>
+            <div class="form-group">
+                <label>Access Token (Expires in 15 mins)</label>
+                <input type="text" id="access-token" readonly placeholder="No active token">
+            </div>
+            <div class="form-group">
+                <label>Refresh Token (30 Days TTL - SHA-256 in DB)</label>
+                <input type="text" id="refresh-token" readonly placeholder="No refresh token">
+            </div>
+
+            <button class="btn" onclick="handleRefreshToken()">Rotate Refresh Token</button>
+            
+            <div class="actions-row">
+                <button class="btn btn-secondary" onclick="handleLogout()">Single Logout</button>
+                <button class="btn btn-danger" onclick="handleLogoutAll()">Logout All (Revoke Stamp)</button>
+            </div>
+        </div>
+
+        <!-- MFA Challenge (Shown during login if MFA enabled) -->
+        <div class="card hidden" id="mfa-challenge-card">
+            <h2 style="color: var(--warning);">MFA Verification Required</h2>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px;">
+                Enter the 6-digit code from Google Authenticator or an emergency recovery code.
+            </p>
+            <div class="form-group">
+                <label>6-Digit Authenticator Code</label>
+                <input type="text" id="mfa-login-code" placeholder="123456" maxlength="6">
+            </div>
+            <div class="form-group">
+                <label>Or Backup Recovery Code</label>
+                <input type="text" id="mfa-recovery-code" placeholder="XXXX-XXXX-XXXX">
+            </div>
+            <button class="btn" onclick="handleVerifyMfaLogin()">Verify & Complete Login</button>
+        </div>
+
+        <!-- MFA Enrollment -->
+        <div class="card" id="mfa-setup-card">
+            <h2>Two-Factor Authentication (TOTP)</h2>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px;">
+                Protect your account using Time-based One-Time Passwords (TOTP).
+            </p>
+            <button class="btn btn-secondary" onclick="handleEnrollMfa()">Enroll in MFA (Generate QR)</button>
+
+            <div id="mfa-qr-section" class="hidden">
+                <div class="qr-container">
+                    <img id="mfa-qr-image" alt="MFA QR Code">
+                    <p style="margin-top: 8px; font-family: monospace; font-size: 0.8rem; color: var(--text-muted);" id="mfa-secret-text"></p>
+                </div>
+                <div class="form-group">
+                    <label>Verify OTP Code to Enable</label>
+                    <input type="text" id="mfa-enroll-code" placeholder="123456" maxlength="6">
+                </div>
+                <button class="btn" onclick="handleVerifyEnrollMfa()">Activate Two-Factor</button>
+            </div>
+
+            <div id="mfa-recovery-section" class="hidden" style="margin-top: 14px;">
+                <label style="color: var(--warning); font-weight: 600;">Emergency Recovery Codes (Save these safely):</label>
+                <div class="recovery-codes-box" id="recovery-codes-display"></div>
+            </div>
+        </div>
+
+        <!-- Activity Log Console -->
+        <div class="card console-card">
+            <h2>API Response Inspector</h2>
+            <pre id="api-output">// API responses and audit details will appear here in real-time...</pre>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin.includes('5500') || window.location.origin.includes('3000') 
+            ? 'https://localhost:5001' 
+            : window.location.origin;
+
+        let currentTempToken = null;
+
+        function logOutput(title, data) {
+            const output = document.getElementById('api-output');
+            const timestamp = new Date().toLocaleTimeString();
+            output.textContent = `[${timestamp}] ${title}\n` + JSON.stringify(data, null, 2);
+        }
+
+        function updateSessionState(accessToken, refreshToken) {
+            document.getElementById('access-token').value = accessToken || '';
+            document.getElementById('refresh-token').value = refreshToken || '';
+
+            const badge = document.getElementById('session-badge');
+            if (accessToken) {
+                badge.className = 'badge badge-active';
+                badge.textContent = 'Authenticated';
+            } else {
+                badge.className = 'badge badge-idle';
+                badge.textContent = 'Anonymous';
+            }
+        }
+
+        async function handleRegister() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const fullName = document.getElementById('auth-fullname').value;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password, fullName })
+                });
+                const data = await res.json();
+                logOutput('REGISTER RESULT', data);
+            } catch (err) {
+                logOutput('REGISTER ERROR', { error: err.message });
+            }
+        }
+
+        async function handleLogin() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json();
+                logOutput('LOGIN RESULT', data);
+
+                if (data.requiresMfa) {
+                    currentTempToken = data.tempToken;
+                    document.getElementById('mfa-challenge-card').classList.remove('hidden');
+                } else if (data.accessToken) {
+                    updateSessionState(data.accessToken, data.refreshToken);
+                    document.getElementById('mfa-challenge-card').classList.add('hidden');
+                }
+            } catch (err) {
+                logOutput('LOGIN ERROR', { error: err.message });
+            }
+        }
+
+        async function handleVerifyMfaLogin() {
+            const code = document.getElementById('mfa-login-code').value;
+            const recoveryCode = document.getElementById('mfa-recovery-code').value;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/mfa/verify-login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        tempToken: currentTempToken,
+                        code: code || null,
+                        recoveryCode: recoveryCode || null
+                    })
+                });
+                const data = await res.json();
+                logOutput('MFA LOGIN RESULT', data);
+
+                if (data.accessToken) {
+                    updateSessionState(data.accessToken, data.refreshToken);
+                    document.getElementById('mfa-challenge-card').classList.add('hidden');
+                }
+            } catch (err) {
+                logOutput('MFA LOGIN ERROR', { error: err.message });
+            }
+        }
+
+        async function handleRefreshToken() {
+            const refreshToken = document.getElementById('refresh-token').value;
+            if (!refreshToken) return alert('No refresh token available.');
+
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refreshToken })
+                });
+                const data = await res.json();
+                logOutput('REFRESH RESULT', data);
+
+                if (data.accessToken) {
+                    updateSessionState(data.accessToken, data.refreshToken);
+                }
+            } catch (err) {
+                logOutput('REFRESH ERROR', { error: err.message });
+            }
+        }
+
+        async function handleLogout() {
+            const token = document.getElementById('access-token').value;
+            const refreshToken = document.getElementById('refresh-token').value;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/logout`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ refreshToken })
+                });
+                const data = await res.json();
+                logOutput('LOGOUT RESULT', data);
+                updateSessionState(null, null);
+            } catch (err) {
+                logOutput('LOGOUT ERROR', { error: err.message });
+            }
+        }
+
+        async function handleLogoutAll() {
+            const token = document.getElementById('access-token').value;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/logout-all`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                const data = await res.json();
+                logOutput('LOGOUT ALL RESULT', data);
+                updateSessionState(null, null);
+            } catch (err) {
+                logOutput('LOGOUT ALL ERROR', { error: err.message });
+            }
+        }
+
+        async function handleEnrollMfa() {
+            const token = document.getElementById('access-token').value;
+            if (!token) return alert('Please login first.');
+
+            try {
+                const res = await fetch(`${API_BASE}/api/mfa/enroll`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json();
+                logOutput('MFA ENROLL RESULT', data);
+
+                if (data.qrCodeBase64Png) {
+                    document.getElementById('mfa-qr-image').src = data.qrCodeBase64Png;
+                    document.getElementById('mfa-secret-text').textContent = `Secret: ${data.manualEntryKey}`;
+                    document.getElementById('mfa-qr-section').classList.remove('hidden');
+                }
+            } catch (err) {
+                logOutput('MFA ENROLL ERROR', { error: err.message });
+            }
+        }
+
+        async function handleVerifyEnrollMfa() {
+            const token = document.getElementById('access-token').value;
+            const code = document.getElementById('mfa-enroll-code').value;
+
+            try {
+                const res = await fetch(`${API_BASE}/api/mfa/verify-enroll`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                logOutput('MFA ACTIVATION RESULT', data);
+
+                if (data.recoveryCodes) {
+                    const box = document.getElementById('recovery-codes-display');
+                    box.innerHTML = data.recoveryCodes.map(c => `<div>${c}</div>`).join('');
+                    document.getElementById('mfa-recovery-section').classList.remove('hidden');
+                    document.getElementById('mfa-qr-section').classList.add('hidden');
+                }
+            } catch (err) {
+                logOutput('MFA ACTIVATION ERROR', { error: err.message });
+            }
+        }
+
+        function handleGoogleLogin() {
+            window.location.href = `${API_BASE}/api/external-auth/google-login?returnUrl=${encodeURIComponent(window.location.href)}`;
+        }
+    </script>
+</body>
+</html>

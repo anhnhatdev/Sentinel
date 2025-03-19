@@ -116,12 +116,19 @@ public static class DependencyInjection
             configuration.GetSection(Sentinel.Infrastructure.Email.SendGridSettings.SectionName));
         services.AddScoped<IEmailService, Sentinel.Infrastructure.Email.SendGridEmailService>();
 
+        // Google OAuth Settings
+        var googleOptions = new Sentinel.Infrastructure.Auth.GoogleAuthOptions();
+        configuration.GetSection(Sentinel.Infrastructure.Auth.GoogleAuthOptions.SectionName).Bind(googleOptions);
+        services.Configure<Sentinel.Infrastructure.Auth.GoogleAuthOptions>(
+            configuration.GetSection(Sentinel.Infrastructure.Auth.GoogleAuthOptions.SectionName));
+
         // Services
         services.AddSingleton<IEncryptionService, Sentinel.Infrastructure.Security.AesEncryptionService>();
         services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IMfaService, Sentinel.Infrastructure.Auth.MfaService>();
+        services.AddScoped<IExternalAuthService, Sentinel.Application.Services.ExternalAuthService>();
 
         return services;
     }
