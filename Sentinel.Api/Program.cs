@@ -1,5 +1,8 @@
+using System.Net;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using Sentinel.Api.Middleware;
@@ -65,6 +68,27 @@ builder.Services.AddSwaggerGen(c =>
 // Register Infrastructure (EF Core, Identity)
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Rate Limiting (5 requests per minute per IP on sensitive auth endpoints)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = (int)HttpStatusCode.TooManyRequests;
+
+    options.AddPolicy("AuthLimiter", httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: clientIp,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
+
 // CORS for local test client and SPA
 builder.Services.AddCors(options =>
 {
@@ -84,7 +108,7 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Seed initial roles on startup (within safe scope)
+// Seed initial roles on startup
 try
 {
     await RoleSeeder.SeedRolesAsync(app.Services);
@@ -103,12 +127,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c =>
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sentinel API v1");
-        c.RoutePrefix = string.Empty; // Swagger UI at root
+        c.RoutePrefix = string.Empty;
     });
 }
 
 app.UseHttpsRedirection();
 app.UseCors("AllowLocalDevClient");
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -116,3 +142,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Make Program accessible for WebApplicationFactory integration tests
+public partial class Program { }
