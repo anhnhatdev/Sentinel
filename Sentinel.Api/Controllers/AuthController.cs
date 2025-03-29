@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Sentinel.Application.DTOs.Auth;
 using Sentinel.Application.Interfaces;
 
@@ -23,6 +24,7 @@ public class AuthController : ControllerBase
     /// Register a new user account
     /// </summary>
     [HttpPost("register")]
+    [EnableRateLimiting("AuthLimiter")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
@@ -46,6 +48,7 @@ public class AuthController : ControllerBase
     /// Log in with email and password
     /// </summary>
     [HttpPost("login")]
+    [EnableRateLimiting("AuthLimiter")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -66,6 +69,7 @@ public class AuthController : ControllerBase
     /// Rotate refresh token to obtain a new access and refresh token pair
     /// </summary>
     [HttpPost("refresh")]
+    [EnableRateLimiting("AuthLimiter")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -146,6 +150,7 @@ public class AuthController : ControllerBase
     /// Request password reset link email
     /// </summary>
     [HttpPost("forgot-password")]
+    [EnableRateLimiting("AuthLimiter")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
