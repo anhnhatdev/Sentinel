@@ -27,6 +27,9 @@ Thumbs.db
 appsettings.Development.local.json
 *.local.json
 secrets.json
+*.db
+*.db-shm
+*.db-wal
 
 ## Test results
 TestResults/
