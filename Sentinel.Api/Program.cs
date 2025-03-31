@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using Sentinel.Api.Middleware;
@@ -94,12 +95,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowLocalDevClient", policy =>
     {
-        policy.WithOrigins(
-                "http://localhost:3000",
-                "http://localhost:5000",
-                "http://localhost:5500",
-                "http://127.0.0.1:5500",
-                "http://localhost:8080")
+        policy.SetIsOriginAllowed(_ => true)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -108,14 +104,31 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Seed initial roles on startup
+// Ensure database is initialized & seed initial roles on startup
 try
 {
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<Sentinel.Infrastructure.Persistence.AppDbContext>();
+    if (db.Database.IsRelational())
+    {
+        if (db.Database.IsSqlite())
+        {
+            db.Database.EnsureCreated();
+        }
+        else
+        {
+            db.Database.Migrate();
+        }
+    }
+    else
+    {
+        db.Database.EnsureCreated();
+    }
     await RoleSeeder.SeedRolesAsync(app.Services);
 }
 catch (Exception ex)
 {
-    Log.Warning(ex, "Could not run role seeder at startup. Ensure database is running and migrated.");
+    Log.Warning(ex, "Could not run database initialization or role seeder at startup.");
 }
 
 // Middleware pipeline

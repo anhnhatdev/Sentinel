@@ -324,8 +324,8 @@
     </div>
 
     <script>
-        const API_BASE = window.location.origin.includes('5500') || window.location.origin.includes('3000') 
-            ? 'https://localhost:5001' 
+        const API_BASE = (window.location.protocol === 'file:' || window.location.port !== '5000')
+            ? 'http://localhost:5000'
             : window.location.origin;
 
         let currentTempToken = null;
